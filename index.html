@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="icon" href="data:,">
+  <title>外卡式超声波流量监测器</title>
+  <style>
+    :root {
+      --bg-deep: #05070a;
+      --bg: #080b0f;
+      --text: #f2f6fa;
+      --muted: #93a1af;
+      --muted-dim: #667482;
+      --line: rgba(166, 182, 198, 0.16);
+      --panel: rgba(12, 17, 22, 0.86);
+      --cyan: #22d3ee;
+      --cyan-soft: rgba(34, 211, 238, 0.10);
+      --cyan-line: rgba(34, 211, 238, 0.48);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background: var(--bg-deep);
+    }
+
+    body {
+      font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", sans-serif;
+      color: var(--text);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+    }
+
+    #viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      min-height: 420px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 55% 42%, rgba(29, 40, 53, 0.30) 0%, rgba(9, 13, 18, 0.70) 46%, rgba(5, 7, 10, 0.98) 100%),
+        var(--bg-deep);
+    }
+
+    #scene-canvas {
+      position: absolute;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      touch-action: none;
+      outline: none;
+    }
+
+    #scene-canvas:active { cursor: grabbing; }
+
+    .masthead {
+      position: absolute;
+      z-index: 20;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: clamp(26px, 3.2vw, 46px) clamp(22px, 3.5vw, 56px) 86px;
+      pointer-events: none;
+      background: linear-gradient(180deg, rgba(5, 8, 11, 0.88) 0%, rgba(5, 8, 11, 0.46) 58%, rgba(5, 8, 11, 0) 100%);
+    }
+
+    .masthead__inner { max-width: 930px; }
+
+    h1 {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin: 0;
+      font-size: clamp(25px, 2.4vw, 39px);
+      font-weight: 600;
+      line-height: 1.2;
+      letter-spacing: 0.025em;
+      color: #f7fafc;
+    }
+
+    h1::before {
+      content: "";
+      flex: 0 0 auto;
+      width: 4px;
+      height: 22px;
+      border-radius: 2px;
+      background: var(--cyan);
+      opacity: 0.82;
+    }
+
+    .masthead__sub {
+      max-width: 760px;
+      margin: 12px 0 0 16px;
+      font-size: clamp(12px, 1.05vw, 15px);
+      font-weight: 400;
+      line-height: 1.72;
+      letter-spacing: 0.015em;
+      color: #9babb9;
+    }
+
+    .parts-panel {
+      position: absolute;
+      z-index: 15;
+      top: clamp(154px, 23vh, 268px);
+      left: clamp(16px, 3.5vw, 56px);
+      width: clamp(236px, 19vw, 302px);
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      overflow: hidden;
+    }
+
+    .parts-panel__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 15px 18px 13px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .parts-panel__eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.26em;
+      color: #c4d0da;
+    }
+
+    .parts-panel__eyebrow::before {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--cyan);
+      opacity: 0.8;
+    }
+
+    .parts-panel__hint {
+      flex: 0 0 auto;
+      font-size: 11px;
+      letter-spacing: 0.06em;
+      color: #73818e;
+    }
+
+    .parts-list {
+      padding: 4px 0 5px;
+    }
+
+    .part-btn {
+      position: relative;
+      display: block;
+      width: 100%;
+      margin: 0;
+      padding: 12px 18px 12px 18px;
+      border: 0;
+      border-bottom: 1px solid rgba(166, 182, 198, 0.10);
+      border-radius: 0;
+      background: transparent;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 180ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .part-btn:last-child { border-bottom: 0; }
+
+    .part-btn::before {
+      content: "";
+      position: absolute;
+      top: 12px;
+      bottom: 12px;
+      left: 0;
+      width: 2px;
+      border-radius: 0 2px 2px 0;
+      background: var(--cyan);
+      opacity: 0;
+      transform: scaleY(0.45);
+      transition: opacity 180ms ease, transform 220ms ease;
+    }
+
+    .part-btn:hover { background: rgba(255, 255, 255, 0.032); }
+
+    .part-btn.active {
+      background: var(--cyan-soft);
+    }
+
+    .part-btn.active::before {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+
+    .part-btn:focus-visible {
+      outline: 1px solid var(--cyan-line);
+      outline-offset: -3px;
+    }
+
+    .part-name {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 20px;
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.45;
+      letter-spacing: 0.02em;
+      color: #dbe4ec;
+      transition: color 180ms ease;
+    }
+
+    .part-btn.active .part-name { color: #effeff; }
+
+    .swatches {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      margin-left: auto;
+      padding-left: 10px;
+    }
+
+    .swatches i {
+      display: block;
+      width: 7px;
+      height: 7px;
+      border-radius: 2px;
+    }
+
+    .swatches .swatch-a { background: #d8a050; }
+    .swatches .swatch-b { background: #78a9cb; }
+
+    .part-desc {
+      display: block;
+      max-height: 0;
+      margin-top: 0;
+      overflow: hidden;
+      opacity: 0;
+      transform: translateY(-4px);
+      font-size: 12px;
+      line-height: 1.65;
+      letter-spacing: 0.01em;
+      color: #92a5b5;
+      transition: max-height 300ms ease, opacity 220ms ease, transform 260ms ease, margin-top 300ms ease;
+    }
+
+    .part-btn.active .part-desc {
+      max-height: 92px;
+      margin-top: 7px;
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .actions {
+      position: absolute;
+      z-index: 16;
+      right: clamp(16px, 3.5vw, 56px);
+      bottom: clamp(52px, 8.5vh, 76px);
+      display: flex;
+      gap: 10px;
+    }
+
+    .action-btn {
+      min-width: 104px;
+      height: 43px;
+      padding: 0 18px;
+      border: 1px solid rgba(166, 182, 198, 0.28);
+      border-radius: 10px;
+      background: rgba(12, 17, 22, 0.88);
+      color: #dbe4ec;
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      -webkit-backdrop-filter: blur(12px);
+      backdrop-filter: blur(12px);
+      transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, transform 120ms ease;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .action-btn:hover {
+      border-color: rgba(34, 211, 238, 0.45);
+      background: rgba(16, 24, 31, 0.94);
+      color: #ffffff;
+    }
+
+    .action-btn:active { transform: translateY(1px); }
+
+    .action-btn:focus-visible {
+      outline: 1px solid var(--cyan-line);
+      outline-offset: 2px;
+    }
+
+    .action-btn--accent {
+      border-color: rgba(34, 211, 238, 0.43);
+      color: #cbfcff;
+      background: rgba(8, 24, 30, 0.86);
+    }
+
+    .disclaimer {
+      position: absolute;
+      z-index: 14;
+      left: 16px;
+      right: 16px;
+      bottom: 17px;
+      margin: 0;
+      text-align: center;
+      pointer-events: none;
+      font-size: 11px;
+      line-height: 1.5;
+      letter-spacing: 0.08em;
+      color: #61707e;
+    }
+
+    .engine-error {
+      position: absolute;
+      z-index: 30;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      max-width: min(420px, calc(100vw - 40px));
+      padding: 22px 24px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(12, 17, 22, 0.94);
+      color: #c9d3dc;
+      font-size: 13px;
+      line-height: 1.7;
+      text-align: center;
+    }
+
+    .engine-error[hidden] { display: none; }
+
+    @media (max-width: 960px) {
+      .masthead { padding: 24px 20px 74px; }
+      .masthead__sub { margin-left: 14px; max-width: 580px; }
+      .parts-panel { left: 16px; top: 146px; width: 238px; }
+      .actions { right: 16px; bottom: 48px; }
+      .disclaimer { bottom: 14px; }
+    }
+
+    @media (max-width: 700px) {
+      h1 { gap: 9px; font-size: clamp(22px, 6vw, 29px); }
+      h1::before { height: 18px; width: 3px; }
+      .masthead__sub { margin: 9px 0 0 12px; font-size: 12px; line-height: 1.6; }
+      .parts-panel { top: 132px; width: 218px; }
+      .parts-panel__head { padding: 12px 14px 11px; }
+      .part-btn { padding: 10px 14px; }
+      .part-name { font-size: 13px; }
+      .action-btn { min-width: 92px; height: 40px; padding: 0 14px; font-size: 12.5px; }
+      .actions { gap: 8px; }
+    }
+
+    @media (max-height: 620px) {
+      .parts-panel { top: 128px; }
+      .parts-panel__head { padding-top: 11px; padding-bottom: 10px; }
+      .part-btn { padding-top: 9px; padding-bottom: 9px; }
+      .actions { bottom: 44px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .part-btn, .part-desc, .action-btn { transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <canvas id="scene-canvas" aria-label="可拖动旋转、滚轮缩放的三维产品结构展示"></canvas>
+
+    <header class="masthead">
+      <div class="masthead__inner">
+        <h1>外卡式超声波流量监测器</h1>
+        <p class="masthead__sub">夹在入户水管外面，不用切管、不用停水，就能记录用水</p>
+      </div>
+    </header>
+
+    <aside class="parts-panel" aria-label="产品部件">
+      <div class="parts-panel__head">
+        <span class="parts-panel__eyebrow">部件</span>
+        <span class="parts-panel__hint">点选查看</span>
+      </div>
+      <div class="parts-list">
+        <button class="part-btn" type="button" data-part="pipe" aria-pressed="false">
+          <span class="part-name">入户水管</span>
+          <span class="part-desc">家里进水的那根主管，产品不改动它</span>
+        </button>
+
+        <button class="part-btn" type="button" data-part="probe" aria-pressed="false">
+          <span class="part-name">
+            探头 A / B
+            <span class="swatches" aria-hidden="true"><i class="swatch-a"></i><i class="swatch-b"></i></span>
+          </span>
+          <span class="part-desc">两个小盒子夹在管子外面，靠超声波听水流，不碰水</span>
+        </button>
+
+        <button class="part-btn" type="button" data-part="clamp" aria-pressed="false">
+          <span class="part-name">抱箍</span>
+          <span class="part-desc">把探头箍紧在管子上的金属环</span>
+        </button>
+
+        <button class="part-btn" type="button" data-part="cable" aria-pressed="false">
+          <span class="part-name">同轴电缆</span>
+          <span class="part-desc">把两路信号送进主机箱的黑色线</span>
+        </button>
+
+        <button class="part-btn" type="button" data-part="box" aria-pressed="false">
+          <span class="part-name">主机箱</span>
+          <span class="part-desc">算数据、存数据、把结果发出去的盒子；盖子能水平滑开</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="actions" aria-label="视图操作">
+      <button class="action-btn" id="reset-view" type="button">复位视角</button>
+      <button class="action-btn action-btn--accent" id="explode-view" type="button" aria-pressed="false">拆开看</button>
+    </div>
+
+    <p class="disclaimer">产品结构示意，尺寸以实机为准</p>
+
+    <div class="engine-error" id="engine-error" hidden>
+      3D 引擎没有加载成功。请保持网络连接，刷新页面后重试。
+    </div>
+  </div>
+
+  <script src="https://fastly.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      if (!window.THREE || !window.THREE.OrbitControls) {
+        var errorBox = document.getElementById("engine-error");
+        if (errorBox) errorBox.hidden = false;
+        return;
+      }
+
+      var canvas = document.getElementById("scene-canvas");
+      var resetButton = document.getElementById("reset-view");
+      var explodeButton = document.getElementById("explode-view");
+      var partButtons = Array.prototype.slice.call(document.querySelectorAll(".part-btn"));
+
+      var HIGHLIGHT = 0x22d3ee;
+      var HIGHLIGHT_COLOR = new THREE.Color(HIGHLIGHT).convertSRGBToLinear();
+      var PIPE_Y = 0;
+      var PIPE_Z = 0;
+      var PIPE_RADIUS = 1.0;
+      var HOST_GROUP_Y = 3.38;
+      var HOST_GROUP_Z = 0.05;
+      var PROBE_HOME_Z = 1.33;
+      var PROBE_LIFT = 0.88;
+      var LID_TRAVEL = 5.45;
+
+      var renderer;
+      var scene;
+      var camera;
+      var controls;
+      var root;
+      var probeAssemblyA;
+      var probeAssemblyB;
+      var lidGroup;
+      var lidHomeX = 0;
+      var cableTubes = [];
+      var allMeshes = [];
+      var partMeshes = { pipe: [], probe: [], clamp: [], cable: [], box: [] };
+      var activePart = null;
+      var exploded = false;
+      var explosionMix = 0;
+      var lastCableMix = -1;
+      var cameraTween = null;
+      var hasMovedCamera = false;
+
+      // ------------------------------ materials ------------------------------
+
+      function standard(color, roughness, metalness, extra) {
+        var params = {
+          color: color,
+          roughness: roughness,
+          metalness: metalness
+        };
+        if (extra) {
+          Object.keys(extra).forEach(function (key) { params[key] = extra[key]; });
+        }
+        var material = new THREE.MeshStandardMaterial(params);
+        material.color.convertSRGBToLinear();
+        return material;
+      }
+
+      var materials = {
+        pipe: standard(0xdde7ef, 0.84, 0.0, {
+          transparent: true,
+          opacity: 0.21,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        }),
+        pipeCap: standard(0x7d8995, 0.86, 0.0, {
+          side: THREE.DoubleSide
+        }),
+        hardware: standard(0x646f7a, 0.60, 0.04),
+        valveHandle: standard(0x9f4d47, 0.68, 0.02),
+        probe: standard(0x101317, 0.72, 0.015),
+        probeInset: standard(0x090b0e, 0.64, 0.01),
+        silver: standard(0x8f9aa5, 0.43, 0.12),
+        cable: standard(0x101316, 0.88, 0.0),
+        host: standard(0x262c33, 0.76, 0.03),
+        hostEdge: standard(0x151a1f, 0.72, 0.015),
+        lid: standard(0x343b43, 0.68, 0.03),
+        screen: standard(0x010406, 0.25, 0.08),
+        screenBezel: standard(0x0f141a, 0.60, 0.03),
+        button: standard(0x72808d, 0.56, 0.04),
+        markerA: standard(0xda9d47, 0.72, 0.01),
+        markerB: standard(0x62a5cc, 0.72, 0.01)
+      };
+
+      // --------------------------- geometry helpers --------------------------
+
+      function roundedRectShape(width, height, radius) {
+        var shape = new THREE.Shape();
+        var x = -width / 2;
+        var y = -height / 2;
+        var r = Math.min(radius, width / 2, height / 2);
+
+        shape.moveTo(x + r, y);
+        shape.lineTo(x + width - r, y);
+        shape.quadraticCurveTo(x + width, y, x + width, y + r);
+        shape.lineTo(x + width, y + height - r);
+        shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+        shape.lineTo(x + r, y + height);
+        shape.quadraticCurveTo(x, y + height, x, y + height - r);
+        shape.lineTo(x, y + r);
+        shape.quadraticCurveTo(x, y, x + r, y);
+        shape.closePath();
+        return shape;
+      }
+
+      function roundedBoxGeometry(width, height, depth, radius, bevel) {
+        var b = Math.min(bevel, depth / 3.4, width / 8, height / 8);
+        var geometry = new THREE.ExtrudeGeometry(roundedRectShape(width, height, radius), {
+          depth: Math.max(0.005, depth - b * 2),
+          bevelEnabled: true,
+          bevelSegments: 2,
+          steps: 1,
+          bevelSize: b,
+          bevelThickness: b,
+          curveSegments: 5
+        });
+        geometry.center();
+        return geometry;
+      }
+
+      function addMesh(parent, geometry, material, partKey, name) {
+        var cloned = material.clone();
+        var mesh = new THREE.Mesh(geometry, cloned);
+        mesh.name = name || partKey;
+
+        mesh.userData.base = {
+          color: cloned.color ? cloned.color.clone() : null,
+          opacity: cloned.opacity,
+          transparent: cloned.transparent,
+          depthWrite: cloned.depthWrite
+        };
+
+        parent.add(mesh);
+        if (partKey) {
+          partMeshes[partKey].push(mesh);
+        }
+        allMeshes.push(mesh);
+        return mesh;
+      }
+
+      function setShadowState(group) {
+        group.traverse(function (child) {
+          if (child.isMesh) {
+            child.castShadow = false;
+            child.receiveShadow = false;
+          }
+        });
+      }
+
+      function quarterElbowCurve() {
+        var curve = new THREE.Curve();
+        curve.getPoint = function (t, target) {
+          var out = target || new THREE.Vector3();
+          var angle = Math.PI / 2 - t * Math.PI / 2;
+          var bendRadius = 2.0;
+          return out.set(
+            4.5 + bendRadius * Math.cos(angle),
+            0,
+            -2.0 + bendRadius * Math.sin(angle)
+          );
+        };
+        return curve;
+      }
+
+      // ----------------------------- pipe build ------------------------------
+
+      function buildPipe() {
+        var pipeGroup = new THREE.Group();
+        pipeGroup.name = "入户水管";
+        root.add(pipeGroup);
+
+        var mainLength = 13.5;
+        var mainCenterX = -2.25;
+
+        var mainGeometry = new THREE.CylinderGeometry(PIPE_RADIUS, PIPE_RADIUS, mainLength, 28, 1, true);
+        var mainMesh = addMesh(pipeGroup, mainGeometry, materials.pipe, "pipe", "主管");
+        mainMesh.rotation.z = Math.PI / 2;
+        mainMesh.position.set(mainCenterX, PIPE_Y, PIPE_Z);
+
+        var elbowGeometry = new THREE.TubeGeometry(quarterElbowCurve(), 28, PIPE_RADIUS, 20, false);
+        var elbowMesh = addMesh(pipeGroup, elbowGeometry, materials.pipe, "pipe", "九十度弯头");
+        elbowMesh.position.set(0, PIPE_Y, 0);
+
+        var endGeometry = new THREE.CylinderGeometry(PIPE_RADIUS, PIPE_RADIUS, 2.0, 28, 1, true);
+        var endMesh = addMesh(pipeGroup, endGeometry, materials.pipe, "pipe", "弯头后的短管");
+        endMesh.rotation.x = Math.PI / 2;
+        endMesh.position.set(6.5, PIPE_Y, -3.0);
+
+        var leftCap = new THREE.CircleGeometry(PIPE_RADIUS, 30);
+        var leftCapMesh = addMesh(pipeGroup, leftCap, materials.pipeCap, "pipe", "左端封口");
+        leftCapMesh.rotation.y = -Math.PI / 2;
+        leftCapMesh.position.set(-9.0, PIPE_Y, PIPE_Z);
+
+        var endCap = new THREE.CircleGeometry(PIPE_RADIUS, 30);
+        var endCapMesh = addMesh(pipeGroup, endCap, materials.pipeCap, "pipe", "右端封口");
+        endCapMesh.rotation.y = Math.PI;
+        endCapMesh.position.set(6.5, PIPE_Y, -4.0);
+
+        var leftRingGeometry = new THREE.TorusGeometry(PIPE_RADIUS + 0.015, 0.032, 6, 30);
+        var leftRing = addMesh(pipeGroup, leftRingGeometry, materials.hardware, "pipe", "左端管口圈");
+        leftRing.rotation.y = Math.PI / 2;
+        leftRing.position.set(-9.0, PIPE_Y, PIPE_Z);
+
+        var endRingGeometry = new THREE.TorusGeometry(PIPE_RADIUS + 0.015, 0.032, 6, 30);
+        var endRing = addMesh(pipeGroup, endRingGeometry, materials.hardware, "pipe", "右端管口圈");
+        endRing.position.set(6.5, PIPE_Y, -3.995);
+
+        buildBallValve(pipeGroup);
+        setShadowState(pipeGroup);
+      }
+
+      function buildBallValve(parent) {
+        var valveGroup = new THREE.Group();
+        valveGroup.name = "球阀";
+        parent.add(valveGroup);
+
+        var bodyGeometry = new THREE.CylinderGeometry(1.42, 1.42, 1.34, 22, 1, false);
+        var body = addMesh(valveGroup, bodyGeometry, materials.hardware, "pipe", "球阀阀体");
+        body.rotation.z = Math.PI / 2;
+        body.position.set(-6.15, PIPE_Y, PIPE_Z);
+
+        var rimGeometry = new THREE.CylinderGeometry(1.55, 1.55, 0.14, 22, 1, false);
+        var rimLeft = addMesh(valveGroup, rimGeometry, materials.hardware, "pipe", "球阀左侧接圈");
+        rimLeft.rotation.z = Math.PI / 2;
+        rimLeft.position.set(-6.90, PIPE_Y, PIPE_Z);
+
+        var rimRight = addMesh(valveGroup, rimGeometry.clone(), materials.hardware, "pipe", "球阀右侧接圈");
+        rimRight.rotation.z = Math.PI / 2;
+        rimRight.position.set(-5.40, PIPE_Y, PIPE_Z);
+
+        var stemGeometry = new THREE.CylinderGeometry(0.14, 0.17, 0.70, 14);
+        var stem = addMesh(valveGroup, stemGeometry, materials.hardware, "pipe", "阀杆");
+        stem.position.set(-6.15, 1.70, PIPE_Z);
+
+        var collarGeometry = new THREE.CylinderGeometry(0.25, 0.25, 0.14, 16);
+        var collar = addMesh(valveGroup, collarGeometry, materials.hardware, "pipe", "阀杆座");
+        collar.position.set(-6.15, 1.93, PIPE_Z);
+
+        var handleGroup = new THREE.Group();
+        handleGroup.name = "球阀手柄";
+        handleGroup.position.set(-6.15, 2.07, PIPE_Z);
+        handleGroup.rotation.y = 0.72;
+        valveGroup.add(handleGroup);
+
+        var handleBarGeometry = new THREE.BoxGeometry(1.62, 0.11, 0.32);
+        var handleBar = addMesh(handleGroup, handleBarGeometry, materials.valveHandle, "pipe", "球阀手柄杆");
+        handleBar.position.set(0.72, 0, 0);
+
+        var gripGeometry = new THREE.CylinderGeometry(0.13, 0.13, 0.36, 12);
+        var grip = addMesh(handleGroup, gripGeometry, materials.valveHandle, "pipe", "手柄末端");
+        grip.rotation.z = Math.PI / 2;
+        grip.position.x = 1.53;
+
+        var pivotGeometry = new THREE.CylinderGeometry(0.19, 0.19, 0.18, 14);
+        var pivot = addMesh(handleGroup, pivotGeometry, materials.hardware, "pipe", "手柄轴");
+        pivot.position.y = 0.02;
+
+        setShadowState(valveGroup);
+      }
+
+      // ---------------------------- probe build -----------------------------
+
+      function buildProbes() {
+        var probeA = buildSingleProbe(-2.55, "A");
+        var probeB = buildSingleProbe(2.55, "B");
+        probeAssemblyA = probeA;
+        probeAssemblyB = probeB;
+
+        buildProbeClamp(-2.55, "A");
+        buildProbeClamp(2.55, "B");
+      }
+
+      function buildSingleProbe(x, id) {
+        var assembly = new THREE.Group();
+        assembly.name = "探头 " + id;
+        assembly.position.set(x, 0.15, PROBE_HOME_Z);
+        root.add(assembly);
+
+        var bodyGeometry = roundedBoxGeometry(1.62, 1.34, 0.64, 0.18, 0.045);
+        var body = addMesh(assembly, bodyGeometry, materials.probe, "probe", "探头 " + id + " 外壳");
+
+        var faceGeometry = roundedBoxGeometry(1.29, 1.01, 0.035, 0.12, 0.012);
+        var face = addMesh(assembly, faceGeometry, materials.probeInset, "probe", "探头 " + id + " 面板");
+        face.position.set(0, 0.02, 0.335);
+
+        var markerPlateGeometry = roundedBoxGeometry(0.72, 0.27, 0.028, 0.05, 0.008);
+        var markerPlate = addMesh(assembly, markerPlateGeometry, materials.hostEdge, "probe", "A / B 方向丝印底板");
+        markerPlate.position.set(-0.29, 0.40, 0.354);
+
+        var aBlockGeometry = new THREE.BoxGeometry(0.23, 0.18, 0.022);
+        var aBlock = addMesh(assembly, aBlockGeometry, materials.markerA, "probe", "A 方向色块");
+        aBlock.position.set(-0.49, 0.40, 0.372);
+
+        var bBlockGeometry = new THREE.BoxGeometry(0.23, 0.18, 0.022);
+        var bBlock = addMesh(assembly, bBlockGeometry, materials.markerB, "probe", "B 方向色块");
+        bBlock.position.set(-0.21, 0.40, 0.372);
+
+        var portGeometry = new THREE.CylinderGeometry(0.14, 0.14, 0.24, 12);
+        var port = addMesh(assembly, portGeometry, materials.cable, "probe", "探头 " + id + " 出线口");
+        port.position.set(0, -0.78, 0.17);
+
+        var portBaseGeometry = new THREE.CylinderGeometry(0.19, 0.19, 0.08, 12);
+        var portBase = addMesh(assembly, portBaseGeometry, materials.hostEdge, "probe", "探头 " + id + " 出线座");
+        portBase.position.set(0, -0.69, 0.17);
+
+        setShadowState(assembly);
+        return assembly;
+      }
+
+      function buildProbeClamp(x, id) {
+        var clampGroup = new THREE.Group();
+        clampGroup.name = "抱箍 " + id;
+        clampGroup.position.set(x, PIPE_Y, PIPE_Z);
+        root.add(clampGroup);
+
+        var ringGeometry = new THREE.TorusGeometry(PIPE_RADIUS + 0.07, 0.088, 8, 28);
+        var ring = addMesh(clampGroup, ringGeometry, materials.silver, "clamp", "抱箍 " + id + " 金属环");
+        ring.rotation.y = Math.PI / 2;
+
+        var bridgeGeometry = new THREE.BoxGeometry(0.22, 0.18, 0.20);
+        var bridge = addMesh(clampGroup, bridgeGeometry, materials.silver, "clamp", "抱箍 " + id + " 卡扣");
+        bridge.position.set(0, PIPE_RADIUS + 0.09, 0);
+
+        setShadowState(clampGroup);
+      }
+
+      // ----------------------------- host build -----------------------------
+
+      function buildHostBox() {
+        var hostGroup = new THREE.Group();
+        hostGroup.name = "主机箱";
+        hostGroup.position.set(0, HOST_GROUP_Y, HOST_GROUP_Z);
+        root.add(hostGroup);
+
+        var bodyGeometry = roundedBoxGeometry(4.38, 2.20, 2.10, 0.24, 0.06);
+        var body = addMesh(hostGroup, bodyGeometry, materials.host, "box", "主机箱壳体");
+
+        var topSeamGeometry = roundedBoxGeometry(4.40, 0.045, 2.08, 0.22, 0.008);
+        var topSeam = addMesh(hostGroup, topSeamGeometry, materials.hostEdge, "box", "盖板接缝");
+        topSeam.position.y = 1.09;
+
+        var cavityGeometry = roundedBoxGeometry(3.94, 0.028, 1.70, 0.11, 0.006);
+        var cavity = addMesh(hostGroup, cavityGeometry, materials.hostEdge, "box", "盖板下的仓口");
+        cavity.position.y = 1.095;
+
+        var bezelGeometry = roundedBoxGeometry(2.93, 1.24, 0.045, 0.13, 0.012);
+        var bezel = addMesh(hostGroup, bezelGeometry, materials.screenBezel, "box", "显示屏边框");
+        bezel.position.set(0, 0.38, 1.052);
+
+        var lcdGeometry = roundedBoxGeometry(2.68, 0.98, 0.045, 0.11, 0.012);
+        var lcd = addMesh(hostGroup, lcdGeometry, materials.screen, "box", "LCD 显示窗");
+        lcd.position.set(0, 0.38, 1.078);
+
+        var buttonPositions = [-0.84, -0.28, 0.28, 0.84];
+        for (var i = 0; i < buttonPositions.length; i += 1) {
+          var buttonGeometry = new THREE.CylinderGeometry(0.105, 0.105, 0.085, 16);
+          var button = addMesh(hostGroup, buttonGeometry, materials.button, "box", "按键 " + (i + 1));
+          button.rotation.x = Math.PI / 2;
+          button.position.set(buttonPositions[i], -0.62, 1.062);
+        }
+
+        var cableGlandGeometry = new THREE.CylinderGeometry(0.13, 0.16, 0.27, 12);
+        [-0.92, 0.92].forEach(function (x, index) {
+          var gland = addMesh(hostGroup, cableGlandGeometry.clone(), materials.hostEdge, "box", "电缆入口 " + (index + 1));
+          gland.position.set(x, -1.115, 0.89);
+        });
+
+        lidGroup = new THREE.Group();
+        lidGroup.name = "独立盖板";
+        lidGroup.position.set(0, 1.26, 0);
+        hostGroup.add(lidGroup);
+        lidHomeX = lidGroup.position.x;
+
+        var lidGeometry = roundedBoxGeometry(4.46, 0.28, 2.12, 0.19, 0.035);
+        addMesh(lidGroup, lidGeometry, materials.lid, "box", "可水平滑开的盖板");
+
+        var lidGripGeometry = roundedBoxGeometry(0.64, 0.035, 0.10, 0.035, 0.008);
+        var lidGrip = addMesh(lidGroup, lidGripGeometry, materials.hostEdge, "box", "盖板滑推条");
+        lidGrip.position.set(0, 0.15, 1.035);
+
+        setShadowState(hostGroup);
+      }
+
+      function buildBracket() {
+        var bracketGroup = new THREE.Group();
+        bracketGroup.name = "挂架";
+        root.add(bracketGroup);
+
+        var ringGeometry = new THREE.TorusGeometry(1.065, 0.095, 8, 30);
+
+        [-1.20, 1.20].forEach(function (x, index) {
+          var ring = addMesh(bracketGroup, ringGeometry.clone(), materials.silver, "box", "挂架抱管环 " + (index + 1));
+          ring.rotation.y = Math.PI / 2;
+          ring.position.set(x, PIPE_Y, PIPE_Z);
+
+          var uprightGeometry = roundedBoxGeometry(0.20, 1.16, 0.31, 0.05, 0.018);
+          var upright = addMesh(bracketGroup, uprightGeometry, materials.silver, "box", "挂架立臂 " + (index + 1));
+          upright.position.set(x, 1.60, 0);
+        });
+
+        var plateGeometry = roundedBoxGeometry(3.38, 0.16, 1.55, 0.14, 0.035);
+        var plate = addMesh(bracketGroup, plateGeometry, materials.silver, "box", "主机托板");
+        plate.position.set(0, 2.20, 0.02);
+
+        var crossBarGeometry = roundedBoxGeometry(2.82, 0.12, 0.24, 0.04, 0.015);
+        var crossBar = addMesh(bracketGroup, crossBarGeometry, materials.silver, "box", "托板连接梁");
+        crossBar.position.set(0, 1.20, 0);
+
+        setShadowState(bracketGroup);
+      }
+
+      // ----------------------------- cable build ----------------------------
+
+      function mirrorPoint(point) {
+        return new THREE.Vector3(-point.x, point.y, point.z);
+      }
+
+      function buildCables() {
+        var basePointsA = [
+          new THREE.Vector3(-2.55, -0.71, 1.50),
+          new THREE.Vector3(-2.64, -1.42, 1.65),
+          new THREE.Vector3(-2.66, -2.28, 1.72),
+          new THREE.Vector3(-2.24, -2.70, 1.79),
+          new THREE.Vector3(-1.57, -2.61, 1.79),
+          new THREE.Vector3(-1.04, -1.93, 1.69),
+          new THREE.Vector3(-0.92, -0.88, 1.52),
+          new THREE.Vector3(-0.92, 0.18, 1.37),
+          new THREE.Vector3(-0.94, 1.32, 1.14),
+          new THREE.Vector3(-0.92, 2.08, 0.93)
+        ];
+
+        var basePointsB = basePointsA.map(mirrorPoint);
+        basePointsB[0].x = 2.55;
+        basePointsB[1].x = 2.64;
+        basePointsB[2].x = 2.66;
+        basePointsB[3].x = 2.24;
+        basePointsB[4].x = 1.57;
+        basePointsB[5].x = 1.04;
+        basePointsB[6].x = 0.92;
+        basePointsB[7].x = 0.92;
+        basePointsB[8].x = 0.94;
+        basePointsB[9].x = 0.92;
+
+        createCable(basePointsA, -1);
+        createCable(basePointsB, 1);
+        updateCableGeometry(0);
+      }
+
+      function createCable(basePoints, direction) {
+        var curve = new THREE.CatmullRomCurve3(
+          basePoints.map(function (p) { return p.clone(); }),
+          false,
+          "centripetal",
+          0.5
+        );
+        var geometry = new THREE.TubeGeometry(curve, 42, 0.105, 7, false);
+        var mesh = addMesh(root, geometry, materials.cable, "cable", direction < 0 ? "同轴电缆 A" : "同轴电缆 B");
+
+        cableTubes.push({
+          mesh: mesh,
+          basePoints: basePoints.map(function (p) { return p.clone(); })
+        });
+      }
+
+      function updateCableGeometry(lift) {
+        cableTubes.forEach(function (item) {
+          var points = item.basePoints.map(function (p) { return p.clone(); });
+          points[0].z += lift;
+          points[1].z += lift * 0.70;
+          points[2].z += lift * 0.22;
+          var curve = new THREE.CatmullRomCurve3(points, false, "centripetal", 0.5);
+          var newGeometry = new THREE.TubeGeometry(curve, 42, 0.105, 7, false);
+          item.mesh.geometry.dispose();
+          item.mesh.geometry = newGeometry;
+        });
+      }
+
+      // ----------------------------- setup scene -----------------------------
+
+      function setupScene() {
+        renderer = new THREE.WebGLRenderer({
+          canvas: canvas,
+          antialias: true,
+          alpha: true,
+          powerPreference: "high-performance"
+        });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight, false);
+        renderer.outputEncoding = THREE.sRGBEncoding;
+        renderer.setClearColor(0x000000, 0);
+
+        scene = new THREE.Scene();
+
+        camera = new THREE.PerspectiveCamera(
+          36,
+          window.innerWidth / window.innerHeight,
+          0.1,
+          150
+        );
+
+        controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.075;
+        controls.enablePan = false;
+        controls.rotateSpeed = 0.68;
+        controls.zoomSpeed = 0.82;
+        controls.minDistance = 9;
+        controls.maxDistance = 62;
+        controls.minPolarAngle = 0.30;
+        controls.maxPolarAngle = Math.PI - 0.30;
+        controls.target.set(-0.72, 1.08, 0.36);
+
+        controls.addEventListener("start", function () {
+          hasMovedCamera = true;
+          if (cameraTween) {
+            cameraTween = null;
+            controls.enabled = true;
+          }
+        });
+
+        var ambient = new THREE.AmbientLight(0xffffff, 0.48);
+        scene.add(ambient);
+
+        var hemisphere = new THREE.HemisphereLight(0xeaf5ff, 0x0a0e13, 0.42);
+        scene.add(hemisphere);
+
+        var keyLight = new THREE.DirectionalLight(0xffffff, 0.82);
+        keyLight.position.set(8.5, 12, 9.5);
+        scene.add(keyLight);
+
+        var fillLight = new THREE.DirectionalLight(0xa7ddf6, 0.24);
+        fillLight.position.set(-9, 4, 7);
+        scene.add(fillLight);
+
+        var rimLight = new THREE.DirectionalLight(0x7899b4, 0.14);
+        rimLight.position.set(2, -6, -9);
+        scene.add(rimLight);
+
+        root = new THREE.Group();
+        root.name = "产品总成";
+        scene.add(root);
+
+        buildPipe();
+        buildProbes();
+        buildHostBox();
+        buildBracket();
+        buildCables();
+
+        setInitialCamera();
+        bindUI();
+        handleResize();
+        window.addEventListener("resize", handleResize);
+
+        animate(performance.now());
+      }
+
+      function getHomeView() {
+        var aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+        var narrowMultiplier = aspect < 1.42 ? Math.min(1.90, 1.42 / Math.max(aspect, 0.55)) : 1;
+        var distance = 25.7 * narrowMultiplier;
+        var target = new THREE.Vector3(-0.72, 1.08, 0.36);
+        var direction = new THREE.Vector3(0.55, 0.35, 0.76).normalize();
+        return {
+          target: target,
+          position: target.clone().addScaledVector(direction, distance)
+        };
+      }
+
+      function setInitialCamera() {
+        var home = getHomeView();
+        camera.position.copy(home.position);
+        controls.target.copy(home.target);
+        camera.lookAt(home.target);
+        controls.update();
+      }
+
+      function resetCamera(animated) {
+        var home = getHomeView();
+        hasMovedCamera = false;
+
+        if (!animated) {
+          camera.position.copy(home.position);
+          controls.target.copy(home.target);
+          camera.lookAt(home.target);
+          controls.update();
+          cameraTween = null;
+          controls.enabled = true;
+          return;
+        }
+
+        cameraTween = {
+          fromPosition: camera.position.clone(),
+          toPosition: home.position.clone(),
+          fromTarget: controls.target.clone(),
+          toTarget: home.target.clone(),
+          startedAt: performance.now(),
+          duration: 760
+        };
+        controls.enabled = false;
+      }
+
+      // ------------------------------- UI state ------------------------------
+
+      function bindUI() {
+        resetButton.addEventListener("click", function () {
+          resetCamera(true);
+        });
+
+        explodeButton.addEventListener("click", function () {
+          exploded = !exploded;
+          explodeButton.textContent = exploded ? "合起来" : "拆开看";
+          explodeButton.setAttribute("aria-pressed", exploded ? "true" : "false");
+        });
+
+        partButtons.forEach(function (button) {
+          button.addEventListener("click", function () {
+            var key = button.getAttribute("data-part");
+            if (activePart === key) {
+              activePart = null;
+            } else {
+              activePart = key;
+            }
+            syncSelection();
+          });
+        });
+      }
+
+      function syncSelection() {
+        partButtons.forEach(function (button) {
+          var isActive = button.getAttribute("data-part") === activePart;
+          button.classList.toggle("active", isActive);
+          button.setAttribute("aria-pressed", isActive ? "true" : "false");
+        });
+
+        allMeshes.forEach(function (mesh) {
+          var selected = false;
+          var meshPart = null;
+          Object.keys(partMeshes).forEach(function (key) {
+            if (partMeshes[key].indexOf(mesh) !== -1) meshPart = key;
+          });
+          if (meshPart === activePart) selected = true;
+
+          var material = mesh.material;
+          var base = mesh.userData.base;
+          if (!base || !material) return;
+
+          if (!activePart) {
+            material.color.copy(base.color);
+            material.opacity = base.opacity;
+            material.transparent = base.transparent;
+            material.depthWrite = base.depthWrite;
+          } else if (selected) {
+            material.color.copy(HIGHLIGHT_COLOR);
+            material.opacity = base.transparent ? Math.max(0.58, base.opacity) : 1;
+            material.transparent = base.transparent;
+            material.depthWrite = base.depthWrite;
+          } else {
+            material.color.copy(base.color);
+            material.opacity = base.transparent ? Math.max(0.035, base.opacity * 0.22) : 0.085;
+            material.transparent = true;
+            material.depthWrite = false;
+          }
+        });
+      }
+
+      // ------------------------------- animation -----------------------------
+
+      function smoothstep(t) {
+        var x = Math.max(0, Math.min(1, t));
+        return x * x * (3 - 2 * x);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        if (cameraTween) {
+          var progress = (now - cameraTween.startedAt) / cameraTween.duration;
+          var eased = 1 - Math.pow(1 - Math.max(0, Math.min(1, progress)), 3);
+          camera.position.lerpVectors(cameraTween.fromPosition, cameraTween.toPosition, eased);
+          controls.target.lerpVectors(cameraTween.fromTarget, cameraTween.toTarget, eased);
+          camera.lookAt(controls.target);
+          if (progress >= 1) {
+            camera.position.copy(cameraTween.toPosition);
+            controls.target.copy(cameraTween.toTarget);
+            camera.lookAt(controls.target);
+            cameraTween = null;
+            controls.enabled = true;
+          }
+        }
+
+        var targetMix = exploded ? 1 : 0;
+        explosionMix += (targetMix - explosionMix) * 0.105;
+        if (Math.abs(targetMix - explosionMix) < 0.0012) explosionMix = targetMix;
+
+        var mix = smoothstep(explosionMix);
+        if (lidGroup) {
+          lidGroup.position.x = lidHomeX + LID_TRAVEL * mix;
+        }
+        if (probeAssemblyA) {
+          probeAssemblyA.position.z = PROBE_HOME_Z + PROBE_LIFT * mix;
+        }
+        if (probeAssemblyB) {
+          probeAssemblyB.position.z = PROBE_HOME_Z + PROBE_LIFT * mix;
+        }
+
+        if (Math.abs(mix - lastCableMix) > 0.00005) {
+          updateCableGeometry(PROBE_LIFT * mix);
+          lastCableMix = mix;
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      // -------------------------------- resize --------------------------------
+
+      function handleResize() {
+        var width = Math.max(window.innerWidth, 1);
+        var height = Math.max(window.innerHeight, 1);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(width, height, false);
+
+        if (!hasMovedCamera && !cameraTween) {
+          var home = getHomeView();
+          camera.position.copy(home.position);
+          controls.target.copy(home.target);
+          camera.lookAt(home.target);
+          controls.update();
+        }
+      }
+
+      // --------------------------------- boot ---------------------------------
+
+      try {
+        setupScene();
+      } catch (error) {
+        var box = document.getElementById("engine-error");
+        if (box) box.hidden = false;
+        throw error;
+      }
+    }());
+  </script>
+</body>
+</html>
